@@ -1,0 +1,59 @@
+name: goldsky-solana-webhook-demo # 项目名
+apiVersion: 3 # 版本号（ 3 是最新版本 ）
+
+sources:
+  solana_source:
+    type: dataset
+    dataset_name: solana.edge_token_transfers
+    version: 1.0.0
+    # 从最后一个区块开始，如果选 earliest 则从最早的区块开始回溯
+    start_at: latest
+    
+transforms:
+  pick_fields:
+    # 如果需要，用于重复数据删除的主键
+    primary_key: id
+    # 监控多个知名地址的转账
+    sql: |
+      SELECT
+        id,
+        block_slot,
+        block_hash,
+        block_timestamp,
+        source as from_address,
+        destination as to_address,
+        authority,
+        mint,
+        `value` as token_value,
+        decimals,
+        transfer_type,
+        tx_signature
+      FROM solana_source
+      WHERE source IN (
+        '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9',  -- 币安热钱包
+        '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',  -- Raydium
+        '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8',  -- Raydium
+        'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc',   -- Whirlpool
+        'So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo',   -- Solend
+        'DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1',   -- Jupiter
+        'JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB'     -- Jupiter
+      )
+         OR destination IN (
+        '5tzFkiKscXHK5ZXCGbXZxdw7gTjjD1mBwuoFbhUvuAi9',  -- 币安热钱包
+        '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',  -- Raydium
+        '675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8',  -- Raydium
+        'whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc',   -- Whirlpool
+        'So1endDq2YkqhipRh3WViPa8hdiSpxWy6z3Z6tMCpAo',   -- Solend
+        'DjVE6JNiYqPL2QXyCUUh8rNjHrbz9hXHNYt99MQ59qw1',   -- Jupiter
+        'JUP4Fb2cqiRUcaTHdrPC8h2gNsA2ETXiPDD33WcGuJB'     -- Jupiter
+      )
+      
+sinks:
+  # 使用 Webhook 模式（需要运行 Rust 服务）
+  local_webhook:
+    type: webhook
+    url: http://localhost:8080/ingest
+    from: pick_fields
+    # 改为批量发送，提高效率
+    one_row_per_request: false
+    batch_size: 100

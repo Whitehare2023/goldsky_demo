@@ -1,0 +1,48 @@
+name: goldsky-solana-sol-whales
+apiVersion: 3
+
+sources:
+  solana_source:
+    type: dataset
+    dataset_name: solana.edge_token_transfers
+    version: 1.0.0
+    start_at: latest
+    
+transforms:
+  sol_whales:
+    primary_key: id
+    sql: |
+      SELECT
+        id,
+        block_slot,
+        block_timestamp,
+        source as from_address,
+        destination as to_address,
+        mint,
+        `value` as token_value,
+        decimals,
+        transfer_type,
+        tx_signature,
+        -- 计算实际 SOL 数量（考虑 9 位小数）
+        CASE 
+          WHEN mint = 'So11111111111111111111111111111111111111112' 
+          THEN CAST(`value` AS DECIMAL) / 1000000000
+          ELSE CAST(`value` AS DECIMAL)
+        END as actual_sol_amount,
+        'SOL' as token_type,
+        'in' as direction
+      FROM solana_source
+      WHERE 
+        -- 只监控 SOL 代币
+        mint = 'So11111111111111111111111111111111111111112'
+        AND
+        -- 大额转账：1 SOL 以上
+        CAST(`value` AS DECIMAL) >= 1000000000      -- 1 SOL * 10^9
+      
+sinks:
+  local_webhook:
+    type: webhook
+    url: https://goldsky-demo.loca.lt/ingest
+    from: sol_whales
+    one_row_per_request: false
+    batch_size: 20
